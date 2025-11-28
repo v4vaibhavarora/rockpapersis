@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPS AI Game</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.0/socket.io.js"></script>
+    <style>
+        /* --- RESET & BASE --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        h1 { color: #00e5ff; margin-bottom: 30px; text-align: center; text-transform: uppercase; letter-spacing: 2px; }
+        h2 { color: #00e5ff; margin-bottom: 15px; text-align: center; }
+
+        /* --- LOGIN / REGISTER CARD UI --- */
+        #auth-view {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 60vh;
+        }
+
+        .auth-card {
+            background: #1e1e1e;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+
+        .auth-card input {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background-color: #2c2c2c;
+            color: white;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .auth-card input:focus {
+            border-color: #00e5ff;
+        }
+
+        .auth-link {
+            color: #00e5ff;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+        }
+
+        /* --- BUTTONS --- */
+        .button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+            text-transform: uppercase;
+            margin: 5px;
+        }
+        .button:active { transform: scale(0.98); }
+        .button-primary { background-color: #00e5ff; color: #121212; width: 100%; }
+        .button-success { background-color: #00c853; color: white; }
+        .button-danger { background-color: #ff1744; color: white; }
+        .button-secondary { background-color: #424242; color: white; }
+
+        /* --- GAME UI (Responsive) --- */
+        #game-view { display: none; }
+        
+        .game-layout {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 30px;
+        }
+
+        /* Video Area */
+        .video-container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            background: black;
+            border: 3px solid #00e5ff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
+        }
+        
+        .video-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Stats Panel */
+        .stats-panel {
+            flex: 1;
+            min-width: 280px;
+            max-width: 350px;
+            background: #1e1e1e;
+            padding: 25px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        .stat-label { color: #aaa; }
+        .stat-value { font-weight: bold; color: #fff; }
+        
+        .status-box {
+            text-align: center;
+            padding: 15px;
+            margin-bottom: 20px;
+            background: #2c2c2c;
+            border-radius: 6px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #00e5ff;
+        }
+
+        /* Controls Section */
+        .game-controls {
+            width: 100%;
+            text-align: center;
+            margin-top: 20px;
+            padding: 20px;
+            background: #1e1e1e;
+            border-radius: 8px;
+        }
+
+        /* --- SCORES TABLE --- */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1e1e1e;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 15px;
+            text-align: center;
+            border-bottom: 1px solid #333;
+        }
+        th { background-color: #2c2c2c; color: #00e5ff; }
+        .win { color: #00c853; }
+        .lose { color: #ff1744; }
+        .draw { color: #ffca28; }
+        
+        .error-msg { color: #ff1744; margin-bottom: 10px; display: none; }
+
+        /* Responsive Adjustments */
+        @media (max-width: 900px) {
+            .game-layout { flex-direction: column; align-items: center; }
+            .video-container { width: 100%; height: auto; aspect-ratio: 4/3; }
+            .stats-panel { width: 100%; max-width: 100%; }
+        }
+
+        /* HIDE RAW VIDEO INPUTS */
+        #video_tag, #canvas_tag { 
+            display: none !important; 
+            position: absolute; 
+            top: -9999px; 
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Rock Paper Scissors AI</h1>
+
+        <div id="auth-view">
+            <div id="login-form" class="auth-card">
+                <h2>Login</h2>
+                <p id="login-error" class="error-msg"></p>
+                <form id="form-login">
+                    <input type="text" name="username" placeholder="Username" required autocomplete="off">
+                    <input type="password" name="password" placeholder="Password" required>
+                    <button type="submit" class="button button-primary">Log In</button>
+                </form>
+                <p style="margin-top: 15px; color: #888;">
+                    New player? <span class="auth-link" onclick="toggleAuth('register')">Create Account</span>
+                </p>
+            </div>
+
+            <div id="register-form" class="auth-card" style="display: none;">
+                <h2>Register</h2>
+                <p id="register-error" class="error-msg"></p>
+                <form id="form-register">
+                    <input type="text" name="username" placeholder="Choose Username" required autocomplete="off">
+                    <input type="password" name="password" placeholder="Choose Password" required>
+                    <button type="submit" class="button button-primary">Sign Up</button>
+                </form>
+                <p style="margin-top: 15px; color: #888;">
+                    Have an account? <span class="auth-link" onclick="toggleAuth('login')">Log In</span>
+                </p>
+            </div>
+        </div>
+
+        <div id="game-view">
+            <div class="game-layout">
+                <div class="video-container">
+                    <img id="processed-feed" src="" alt="Waiting for camera...">
+                </div>
+
+                <div class="stats-panel">
+                    <div>
+                        <div class="status-box" id="status-text">Connecting...</div>
+                        <div class="stat-row">
+                            <span class="stat-label">Player</span>
+                            <span class="stat-value" id="ui-user">{{ username }}</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">Round</span>
+                            <span class="stat-value" id="ui-round">1 / 10</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">Your Score</span>
+                            <span class="stat-value" id="ui-p-score" style="color: #00e5ff;">0</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">AI Score</span>
+                            <span class="stat-value" id="ui-c-score" style="color: #ff1744;">0</span>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #333;">
+                        <div class="stat-row">
+                            <span class="stat-label">Your Move:</span>
+                            <span class="stat-value" id="ui-p-move">---</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">AI Move:</span>
+                            <span class="stat-value" id="ui-c-move">---</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">Result:</span>
+                            <span class="stat-value" id="ui-winner">---</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="game-controls">
+                <button id="btn-complete" class="button button-danger" onclick="completeGame()">Complete Game & Save</button>
+                <button id="btn-newgame" class="button button-success" onclick="startNewGame()" style="display: none;">Start New Game</button>
+                <button class="button button-secondary" onclick="loadScores()">History</button>
+                <button class="button button-secondary" onclick="logout()">Logout</button>
+            </div>
+        </div>
+
+        <div id="scores-view" style="display: none;">
+            <h2>Match History</h2>
+            <table id="scores-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Player</th>
+                        <th>AI</th>
+                        <th>Result</th>
+                    </tr>
+                </thead>
+                <tbody id="scores-body"></tbody>
+            </table>
+            <div style="text-align: center; margin-top: 20px;">
+                <button class="button button-secondary" onclick="showGameView()">Back to Game</button>
+            </div>
+        </div>
+
+    </div>
+
+    <video id="video_tag" autoplay playsinline></video>
+    <canvas id="canvas_tag"></canvas>
+
+    <script>
+        // --- STATE & VARS ---
+        const socket = io();
+        let streamInterval = null;
+        let currentUser = "{{ username }}"; // Passed from Flask
+
+        // DOM Elements
+        const videoTag = document.getElementById('video_tag');
+        const canvasTag = document.getElementById('canvas_tag');
+        const ctx = canvasTag.getContext('2d');
+        const imgFeed = document.getElementById('processed-feed');
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            if (currentUser && currentUser !== 'Guest') {
+                showGameView();
+            } else {
+                document.getElementById('auth-view').style.display = 'flex';
+            }
+        });
+
+        // --- AUTHENTICATION ---
+        function toggleAuth(mode) {
+            document.getElementById('login-form').style.display = mode === 'login' ? 'block' : 'none';
+            document.getElementById('register-form').style.display = mode === 'register' ? 'block' : 'none';
+        }
+
+        async function submitAuth(e, route, errorId) {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const response = await fetch(route, { method: 'POST', body: formData });
+            
+            if (response.redirected) {
+                window.location.href = response.url;
+            } else {
+                const txt = await response.text();
+                const errEl = document.getElementById(errorId);
+                errEl.innerText = txt;
+                errEl.style.display = 'block';
+            }
+        }
+
+        document.getElementById('form-login').onsubmit = (e) => submitAuth(e, '/login', 'login-error');
+        document.getElementById('form-register').onsubmit = (e) => submitAuth(e, '/register', 'register-error');
+
+        function logout() { window.location.href = '/logout'; }
+
+        // --- VIEW MANAGEMENT ---
+        function showGameView() {
+            document.getElementById('auth-view').style.display = 'none';
+            document.getElementById('scores-view').style.display = 'none';
+            document.getElementById('game-view').style.display = 'block';
+            startCamera();
+        }
+
+        // --- CAMERA & SOCKET ---
+        function startCamera() {
+            navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+            .then(stream => {
+                videoTag.srcObject = stream;
+                videoTag.onloadedmetadata = () => {
+                    videoTag.play();
+                    canvasTag.width = videoTag.videoWidth;
+                    canvasTag.height = videoTag.videoHeight;
+                    startStream();
+                };
+            })
+            .catch(e => {
+                document.getElementById('status-text').innerText = "Camera Error: " + e.message;
+            });
+        }
+
+        function startStream() {
+            if (streamInterval) clearInterval(streamInterval);
+            streamInterval = setInterval(() => {
+                if (socket.connected) {
+                    ctx.drawImage(videoTag, 0, 0, canvasTag.width, canvasTag.height);
+                    const data = canvasTag.toDataURL('image/jpeg', 0.5);
+                    socket.emit('video_frame', { image: data });
+                }
+            }, 60); // ~15 FPS
+        }
+
+        // --- SOCKET LISTENERS ---
+        socket.on('processed_frame', msg => {
+            imgFeed.src = msg.image;
+        });
+
+        socket.on('game_update', state => {
+            // Update text
+            document.getElementById('ui-round').innerText = state.current_round + " / " + state.ROUND_LIMIT;
+            document.getElementById('ui-p-score').innerText = state.player_score;
+            document.getElementById('ui-c-score').innerText = state.computer_score;
+            
+            // Update status box
+            let status = state.game_phase;
+            if (state.game_phase === 'COUNTDOWN') status = "Get Ready...";
+            if (state.game_phase === 'CAPTURE') status = "Detecting...";
+            if (state.game_phase === 'RESULT') status = state.last_winner + " WINS!";
+            if (state.game_phase === 'GAME_OVER') status = "GAME OVER";
+            document.getElementById('status-text').innerText = status;
+
+            // Update moves only if relevant
+            if (['RESULT', 'GAME_OVER', 'READY'].includes(state.game_phase)) {
+                document.getElementById('ui-p-move').innerText = state.player_move;
+                document.getElementById('ui-c-move').innerText = state.computer_move;
+                document.getElementById('ui-winner').innerText = state.last_winner;
+            } else {
+                document.getElementById('ui-p-move').innerText = "...";
+                document.getElementById('ui-c-move').innerText = "...";
+                document.getElementById('ui-winner').innerText = "...";
+            }
+
+            // Toggle Buttons
+            const isOver = state.game_phase === 'GAME_OVER';
+            document.getElementById('btn-complete').style.display = isOver ? 'none' : 'inline-block';
+            document.getElementById('btn-newgame').style.display = isOver ? 'inline-block' : 'none';
+        });
+
+        // --- GAME CONTROLS ---
+        function completeGame() {
+            if(confirm("End current game? Score will be saved.")) {
+                socket.emit('complete_game');
+            }
+        }
+
+        function startNewGame() {
+            socket.emit('new_game', {});
+        }
+
+        // --- SCORES ---
+        async function loadScores() {
+            const res = await fetch('/scores_data');
+            if (res.ok) {
+                const data = await res.json();
+                const tbody = document.getElementById('scores-body');
+                tbody.innerHTML = "";
+                data.scores.forEach(s => {
+                    let resText = "DRAW";
+                    let cls = "draw";
+                    if(s.player_score > s.computer_score) { resText="WIN"; cls="win"; }
+                    if(s.player_score < s.computer_score) { resText="LOSS"; cls="lose"; }
+                    
+                    const row = `<tr>
+                        <td>${new Date(s.game_date).toLocaleDateString()}</td>
+                        <td>${s.player_score}</td>
+                        <td>${s.computer_score}</td>
+                        <td class="${cls}">${resText}</td>
+                    </tr>`;
+                    tbody.innerHTML += row;
+                });
+                document.getElementById('game-view').style.display = 'none';
+                document.getElementById('scores-view').style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>
